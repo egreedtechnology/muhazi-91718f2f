@@ -5,15 +5,12 @@ import {
   Phone, 
   Calendar, 
   Shield, 
-  Heart, 
-  Smile, 
   Clock, 
   Award, 
   Users, 
   CheckCircle2,
   Star,
   ArrowRight,
-  Sparkles,
   ChevronLeft,
   ChevronRight
 } from "lucide-react";
@@ -23,6 +20,10 @@ import heroDental from "@/assets/hero-dental.jpg";
 import heroClinicReception from "@/assets/hero-clinic-reception.jpg";
 import heroDentistPatient from "@/assets/hero-dentist-patient.jpg";
 import heroHealthySmile from "@/assets/hero-healthy-smile.jpg";
+import serviceCheckup from "@/assets/service-checkup.webp.asset.json";
+import serviceWhitening from "@/assets/service-whitening.webp.asset.json";
+import serviceFillings from "@/assets/service-fillings.webp.asset.json";
+import serviceRootCanal from "@/assets/service-root-canal.webp.asset.json";
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -60,22 +61,30 @@ const defaultHeroSlides: (HeroSlide & { alt: string })[] = [
 
 const services = [
   {
-    icon: Smile,
+    image: serviceCheckup.url,
+    alt: "Dentist gently examining a patient during a dental checkup",
+    category: "Preventive Care",
     title: "General Dentistry",
     description: "Complete dental checkups, cleanings, and preventive care for the whole family.",
   },
   {
-    icon: Sparkles,
+    image: serviceWhitening.url,
+    alt: "Dentist comparing tooth shades during a whitening consultation",
+    category: "Cosmetic Dentistry",
     title: "Teeth Whitening",
     description: "Professional whitening treatments for a brighter, more confident smile.",
   },
   {
-    icon: Shield,
+    image: serviceFillings.url,
+    alt: "Dentist providing precise restorative care to a relaxed patient",
+    category: "Restorative Care",
     title: "Dental Fillings",
     description: "High-quality tooth-colored fillings to restore damaged teeth naturally.",
   },
   {
-    icon: Heart,
+    image: serviceRootCanal.url,
+    alt: "Dental team providing gentle root canal treatment with modern equipment",
+    category: "Endodontics",
     title: "Root Canal",
     description: "Painless root canal therapy to save infected teeth and relieve pain.",
   },
@@ -290,17 +299,36 @@ const Index = () => {
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {services.map((service, index) => (
-              <Card 
-                key={index} 
-                variant="interactive"
-                className={`group animate-fade-in animation-delay-${index * 100}`}
+              <Card
+                key={service.title}
+                variant="default"
+                className={`group flex h-full flex-col overflow-hidden hover-lift animate-fade-in animation-delay-${index * 100}`}
               >
-                <CardContent className="p-6 text-center">
-                  <div className="w-14 h-14 mx-auto mb-4 rounded-2xl hero-gradient flex items-center justify-center group-hover:scale-110 transition-transform duration-300">
-                    <service.icon className="w-7 h-7 text-primary-foreground" />
-                  </div>
+                <div className="relative aspect-[4/3] overflow-hidden bg-muted">
+                  <img
+                    src={service.image}
+                    alt={service.alt}
+                    width={1200}
+                    height={900}
+                    loading="lazy"
+                    decoding="async"
+                    className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+                  />
+                  <span className="absolute left-4 top-4 rounded-full border border-border/60 bg-card/95 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-primary shadow-card backdrop-blur-sm">
+                    {service.category}
+                  </span>
+                </div>
+                <CardContent className="flex flex-1 flex-col p-5">
                   <h3 className="font-heading font-semibold text-lg mb-2">{service.title}</h3>
-                  <p className="text-muted-foreground text-sm">{service.description}</p>
+                  <p className="text-muted-foreground text-sm leading-relaxed">{service.description}</p>
+                  <Link
+                    to="/book"
+                    aria-label={`Book a ${service.title} appointment`}
+                    className="mt-auto inline-flex items-center gap-1.5 pt-5 text-sm font-semibold text-primary transition-colors hover:text-primary-dark"
+                  >
+                    Book procedure
+                    <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
+                  </Link>
                 </CardContent>
               </Card>
             ))}
