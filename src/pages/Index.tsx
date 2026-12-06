@@ -20,10 +20,10 @@ import heroDental from "@/assets/hero-dental.jpg";
 import heroClinicReception from "@/assets/hero-clinic-reception.jpg";
 import heroDentistPatient from "@/assets/hero-dentist-patient.jpg";
 import heroHealthySmile from "@/assets/hero-healthy-smile.jpg";
-import serviceCheckup from "@/assets/service-checkup.webp.asset.json";
-import serviceWhitening from "@/assets/service-whitening.webp.asset.json";
-import serviceFillings from "@/assets/service-fillings.webp.asset.json";
-import serviceRootCanal from "@/assets/service-root-canal.webp.asset.json";
+import serviceCheckup from "@/assets/service-macro-checkup.webp.asset.json";
+import serviceWhitening from "@/assets/service-macro-whitening.webp.asset.json";
+import serviceFillings from "@/assets/service-macro-fillings.webp.asset.json";
+import serviceRootCanal from "@/assets/service-macro-root-canal.webp.asset.json";
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -62,28 +62,28 @@ const defaultHeroSlides: (HeroSlide & { alt: string })[] = [
 const services = [
   {
     image: serviceCheckup.url,
-    alt: "Dentist gently examining a patient during a dental checkup",
+    alt: "Close-up of a stainless steel dental mirror and examination probe on a clinical tray",
     category: "Preventive Care",
     title: "General Dentistry",
     description: "Complete dental checkups, cleanings, and preventive care for the whole family.",
   },
   {
     image: serviceWhitening.url,
-    alt: "Dentist comparing tooth shades during a whitening consultation",
+    alt: "Dental tooth shade guide and professional whitening gel applicator",
     category: "Cosmetic Dentistry",
     title: "Teeth Whitening",
     description: "Professional whitening treatments for a brighter, more confident smile.",
   },
   {
     image: serviceFillings.url,
-    alt: "Dentist providing precise restorative care to a relaxed patient",
+    alt: "Dental composite curing light and precision restorative instrument",
     category: "Restorative Care",
     title: "Dental Fillings",
     description: "High-quality tooth-colored fillings to restore damaged teeth naturally.",
   },
   {
     image: serviceRootCanal.url,
-    alt: "Dental team providing gentle root canal treatment with modern equipment",
+    alt: "Endodontic motor handpiece and fine root canal instruments on a clinical tray",
     category: "Endodontics",
     title: "Root Canal",
     description: "Painless root canal therapy to save infected teeth and relieve pain.",
