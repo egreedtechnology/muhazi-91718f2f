@@ -15,6 +15,7 @@ const pages = [
   ["/blog", "daily", "0.9"], ["/about", "monthly", "0.8"], ["/doctors", "monthly", "0.8"],
   ["/contact", "monthly", "0.8"], ["/reviews", "weekly", "0.8"], ["/gallery", "weekly", "0.7"],
   ["/connect", "monthly", "0.5"], ["/privacy", "yearly", "0.3"], ["/terms", "yearly", "0.3"],
+  ["/dental-clinic-rwamagana", "monthly", "0.9"],
 ];
 
 let posts = [];

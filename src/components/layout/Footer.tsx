@@ -104,6 +104,7 @@ const Footer = () => {
                 { href: "/doctors", label: "Our Doctors" },
                 { href: "/book", label: "Book Appointment" },
                 { href: "/contact", label: "Contact Us" },
+                { href: "/dental-clinic-rwamagana", label: "Rwamagana & Emergency Dental Care" },
                 { href: "/patient/portal", label: "patient login" },
                 { href: "/reviews", label: "Patient Reviews" },
                 { href: "/connect", label: "Connect AI Assistant" },

@@ -42,6 +42,7 @@ import Connect from "./pages/Connect";
 import PublicReviews from "./pages/Reviews";
 import AdminReviews from "./pages/admin/Reviews";
 import SocialHub from "./pages/admin/SocialHub";
+import LocalDentalCare from "./pages/LocalDentalCare";
 
 const queryClient = new QueryClient();
 
@@ -57,6 +58,7 @@ const App = () => (
             <Route path="/" element={<Index />} />
             <Route path="/about" element={<About />} />
             <Route path="/services" element={<ServicesPage />} />
+            <Route path="/dental-clinic-rwamagana" element={<LocalDentalCare />} />
             <Route path="/doctors" element={<Doctors />} />
             <Route path="/gallery" element={<Gallery />} />
             <Route path="/contact" element={<Contact />} />
