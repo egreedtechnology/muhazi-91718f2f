@@ -10,3 +10,10 @@
 - [ ] Write and publish the Rwamagana emergency toothache article.
 - [ ] Add a linked local dental clinic and emergency care page with sitemap entry.
 - [ ] Deliver the Christmas 2026 / New Year 2027 content plan and verify the new pages.
+
+# NVIDIA customer care
+- [ ] Connect NVIDIA chat with safe tools for real services and availability.
+- [ ] Add explicit booking confirmation with conflict checks and staff notification.
+- [ ] Upgrade the chat interface after conversation/history choices are answered.
+- [ ] Verify NVIDIA responses, safety rules, and patient chat in the running app.
+- [ ] Save signed-in patients' single conversation privately and restore it on reload.

@@ -1654,6 +1654,17 @@ export type Database = {
       }
     }
     Functions: {
+      confirm_care_booking: {
+        Args: {
+          p_booking_id: string
+          p_date: string
+          p_name: string
+          p_phone: string
+          p_service_id: string
+          p_time: string
+        }
+        Returns: Json
+      }
       get_public_reviews: {
         Args: { _limit?: number }
         Returns: {
