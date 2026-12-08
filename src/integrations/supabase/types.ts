@@ -778,6 +778,28 @@ export type Database = {
           },
         ]
       }
+      patient_care_conversations: {
+        Row: {
+          created_at: string
+          messages: NonNullable<Json>
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          messages?: NonNullable<Json>
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          messages?: NonNullable<Json>
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       patient_messages: {
         Row: {
           appointment_id: string | null

@@ -1,259 +1,345 @@
-import { useState, useRef, useEffect } from "react";
-import { MessageCircle, X, Send, Bot, User } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { LockKeyhole, MessageCircle, RotateCcw, X } from "lucide-react";
+import type { Json } from "@/integrations/supabase/types";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  Conversation,
+  ConversationContent,
+  ConversationScrollButton,
+} from "@/components/ai-elements/conversation";
+import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message";
+import {
+  PromptInput,
+  PromptInputFooter,
+  PromptInputSubmit,
+  PromptInputTextarea,
+} from "@/components/ai-elements/prompt-input";
+import { Shimmer } from "@/components/ai-elements/shimmer";
+import { CareToolCard } from "./CareToolCard";
+import { BookingConfirmation } from "./BookingConfirmation";
+import {
+  careConversationSchema,
+  confirmCareBooking,
+  createCareMessage,
+  createWelcomeMessage,
+  streamCareChat,
+  toCareHistory,
+  type CareBookingPart,
+  type CareMessage,
+  type CarePart,
+  type CareStatus,
+} from "@/lib/patientCare";
 
-interface Message {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  timestamp: Date;
-}
-
-const quickResponses = [
-  { question: "What are your working hours?", answer: "Muhazi Dental Clinic is open from 8:00 AM to 8:00 PM, 7 days a week. We're here to serve you every day!" },
-  { question: "How do I book an appointment?", answer: "You can book an appointment online through our website by clicking 'Book Appointment' or call us at +250 787 630 399. We also accept walk-ins during working hours." },
-  { question: "What services do you offer?", answer: "We offer a wide range of dental services including:\n• General Checkups & Cleaning\n• Teeth Whitening\n• Dental Fillings\n• Root Canal Treatment\n• Tooth Extraction\n• Dental Implants\n• Orthodontics (Braces)\n• Pediatric Dentistry" },
-  { question: "Where is the clinic located?", answer: "Muhazi Dental Clinic is located in Rwamagana, Rwanda. You can find us easily using Google Maps. Click 'Get Directions' on our Contact page for navigation." },
-  { question: "Do you accept walk-ins?", answer: "Yes, we accept walk-in patients! However, we recommend booking an appointment to minimize wait times, especially during peak hours." },
-  { question: "What payment methods do you accept?", answer: "We accept cash, mobile money (MTN MoMo, Airtel Money), and bank transfers. Payment is typically made after treatment." },
-  { question: "Do you treat children?", answer: "Absolutely! We have experienced pediatric dental care specialists who are great with children. We make dental visits fun and stress-free for kids." },
-  { question: "Is teeth whitening safe?", answer: "Yes, professional teeth whitening at our clinic is safe and effective. Our dentists use approved whitening agents and customize the treatment for your teeth sensitivity level." },
+const quickQuestions = [
+  "Check appointment times",
+  "What services do you offer?",
+  "I have a toothache",
+  "Where is the clinic?",
 ];
 
-const AIChatWidget = () => {
+function appendText(messages: CareMessage[], id: string, text: string) {
+  return messages.map((message) => {
+    if (message.id !== id) return message;
+    const parts = [...message.parts];
+    const last = parts[parts.length - 1];
+    if (last?.type === "text") parts[parts.length - 1] = { ...last, text: last.text + text };
+    else parts.push({ type: "text", text });
+    return { ...message, parts };
+  });
+}
+
+export default function AIChatWidget() {
+  const { user, isLoading: authLoading } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: "1",
-      role: "assistant",
-      content: "Hello! 👋 I'm the Muhazi Dental Clinic assistant. How can I help you today? You can ask me about our services, working hours, or how to book an appointment.",
-      timestamp: new Date(),
-    },
-  ]);
-  const [inputValue, setInputValue] = useState("");
-  const [isTyping, setIsTyping] = useState(false);
-  const scrollAreaRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const [messages, setMessages] = useState<CareMessage[]>(() => [createWelcomeMessage()]);
+  const [input, setInput] = useState("");
+  const [status, setStatus] = useState<CareStatus>("ready");
+  const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [activeAssistantId, setActiveAssistantId] = useState<string | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const busyRef = useRef(false);
+  const isBusy = status === "submitted" || status === "streaming";
+  const historyReady = !authLoading && loadedUserId === (user?.id ?? "anonymous");
+
+  const focusComposer = useCallback(() => {
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  }, []);
 
   useEffect(() => {
-    if (scrollAreaRef.current) {
-      scrollAreaRef.current.scrollTop = scrollAreaRef.current.scrollHeight;
-    }
-  }, [messages]);
+    if (isOpen && historyReady) focusComposer();
+  }, [isOpen, historyReady, focusComposer]);
 
   useEffect(() => {
-    if (isOpen && inputRef.current) {
-      inputRef.current.focus();
+    if (authLoading) return;
+    let active = true;
+    setLoadedUserId(null);
+    setSaveError(null);
+    setMessages([createWelcomeMessage()]);
+    setStatus("ready");
+
+    if (!user) {
+      setLoadedUserId("anonymous");
+      return () => { active = false; };
     }
-  }, [isOpen]);
 
-  const findBestResponse = (query: string): string => {
-    const lowerQuery = query.toLowerCase();
+    supabase
+      .from("patient_care_conversations")
+      .select("messages")
+      .eq("user_id", user.id)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) {
+          console.error("Could not load private care conversation", error);
+          setSaveError("Your saved conversation could not be loaded. New messages can still be sent.");
+        } else if (data) {
+          const saved = careConversationSchema.safeParse(data.messages);
+          if (saved.success && saved.data.length) setMessages(saved.data as unknown as CareMessage[]);
+          else if (!saved.success) setSaveError("Your saved conversation was unreadable, so a fresh conversation was opened.");
+        }
+        setLoadedUserId(user.id);
+      });
 
-    // Check for keyword matches
-    for (const qr of quickResponses) {
-      const keywords = qr.question.toLowerCase().split(" ");
-      const matchCount = keywords.filter(keyword => 
-        keyword.length > 3 && lowerQuery.includes(keyword)
-      ).length;
+    return () => { active = false; };
+  }, [authLoading, user]);
 
-      if (matchCount >= 2 || lowerQuery.includes(qr.question.toLowerCase().slice(0, 10))) {
-        return qr.answer;
+  useEffect(() => {
+    if (!user || loadedUserId !== user.id || isBusy) return;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      const recentMessages = messages.slice(-100);
+      const { error } = await supabase.from("patient_care_conversations").upsert({
+        user_id: user.id,
+        messages: recentMessages as unknown as Json,
+      }, { onConflict: "user_id" });
+      if (!active) return;
+      if (error) {
+        console.error("Could not save private care conversation", error);
+        setSaveError("This conversation could not be saved. Keep this page open and try sending another message later.");
+      } else setSaveError(null);
+    }, 350);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [messages, user, loadedUserId, isBusy]);
+
+  const updateAssistant = useCallback((id: string, update: (parts: CarePart[]) => CarePart[]) => {
+    setMessages((current) => current.map((message) => message.id === id ? { ...message, parts: update(message.parts) } : message));
+  }, []);
+
+  const sendMessage = useCallback(async (rawText: string) => {
+    const text = rawText.trim();
+    if (!text || busyRef.current || !historyReady) return;
+    busyRef.current = true;
+    setInput("");
+    setSaveError(null);
+    const userMessage = createCareMessage("user", [{ type: "text", text }]);
+    const assistant = createCareMessage("assistant");
+    const history = toCareHistory([...messages, userMessage]);
+    setMessages((current) => [...current, userMessage, assistant]);
+    setActiveAssistantId(assistant.id);
+    setStatus("submitted");
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    try {
+      await streamCareChat(history, controller.signal, (event) => {
+        if (event.type !== "done") setStatus("streaming");
+        if (event.type === "text") {
+          setMessages((current) => appendText(current, assistant.id, event.text));
+        } else if (event.type === "tool") {
+          updateAssistant(assistant.id, (parts) => {
+            const index = parts.findIndex((part) => part.type === "tool" && part.toolCallId === event.id);
+            const next: CarePart = {
+              type: "tool",
+              toolCallId: event.id,
+              toolName: event.name,
+              state: event.state,
+              input: event.input,
+              output: event.output,
+            };
+            if (index < 0) return [...parts, next];
+            return parts.map((part, partIndex) => partIndex !== index ? part : {
+              ...next,
+              input: event.input !== undefined ? event.input : part.type === "tool" ? part.input : undefined,
+              output: event.output !== undefined ? event.output : part.type === "tool" ? part.output : undefined,
+            });
+          });
+        } else if (event.type === "proposal") {
+          updateAssistant(assistant.id, (parts) => parts.some((part) => part.type === "booking" && part.proposal.booking_id === event.proposal.booking_id)
+            ? parts
+            : [...parts, { type: "booking", proposal: event.proposal, status: "pending" }]);
+        }
+      });
+      setStatus("ready");
+    } catch (error) {
+      if (controller.signal.aborted) {
+        setMessages((current) => current.filter((message) => message.id !== assistant.id || message.parts.length > 0));
+        setStatus("ready");
+      } else {
+        const message = error instanceof Error ? error.message : "Online assistance is unavailable. Please try again or call the clinic.";
+        setMessages((current) => appendText(current, assistant.id, message));
+        setStatus("error");
       }
+    } finally {
+      busyRef.current = false;
+      abortRef.current = null;
+      setActiveAssistantId(null);
+      focusComposer();
     }
+  }, [focusComposer, historyReady, messages, updateAssistant]);
 
-    // Specific keyword checks
-    if (lowerQuery.includes("hour") || lowerQuery.includes("open") || lowerQuery.includes("time") || lowerQuery.includes("close")) {
-      return quickResponses[0].answer;
-    }
-    if (lowerQuery.includes("book") || lowerQuery.includes("appointment") || lowerQuery.includes("schedule")) {
-      return quickResponses[1].answer;
-    }
-    if (lowerQuery.includes("service") || lowerQuery.includes("treatment") || lowerQuery.includes("offer") || lowerQuery.includes("do you do")) {
-      return quickResponses[2].answer;
-    }
-    if (lowerQuery.includes("where") || lowerQuery.includes("location") || lowerQuery.includes("address") || lowerQuery.includes("find")) {
-      return quickResponses[3].answer;
-    }
-    if (lowerQuery.includes("walk") || lowerQuery.includes("walk-in") || lowerQuery.includes("without appointment")) {
-      return quickResponses[4].answer;
-    }
-    if (lowerQuery.includes("pay") || lowerQuery.includes("payment") || lowerQuery.includes("money") || lowerQuery.includes("cost")) {
-      return quickResponses[5].answer;
-    }
-    if (lowerQuery.includes("child") || lowerQuery.includes("kid") || lowerQuery.includes("pediatric") || lowerQuery.includes("baby")) {
-      return quickResponses[6].answer;
-    }
-    if (lowerQuery.includes("whiten") || lowerQuery.includes("white")) {
-      return quickResponses[7].answer;
-    }
-    if (lowerQuery.includes("hello") || lowerQuery.includes("hi") || lowerQuery.includes("hey")) {
-      return "Hello! How can I assist you today? Feel free to ask about our dental services, booking appointments, or any other questions.";
-    }
-    if (lowerQuery.includes("thank")) {
-      return "You're welcome! If you have any more questions, feel free to ask. We're here to help! 😊";
-    }
-    if (lowerQuery.includes("bye") || lowerQuery.includes("goodbye")) {
-      return "Goodbye! Thank you for chatting with us. We hope to see you at Muhazi Dental Clinic soon! 🦷";
-    }
+  const stopResponse = useCallback(() => {
+    abortRef.current?.abort();
+    setStatus("ready");
+    focusComposer();
+  }, [focusComposer]);
 
-    // Default response
-    return "I'd be happy to help with that! For specific inquiries, please contact us directly at +250 787 630 399 or visit our clinic in Rwamagana. You can also book an appointment online through our website. Is there anything else I can help you with?";
+  const clearConversation = () => {
+    if (!window.confirm("Clear this care conversation? This cannot be undone.")) return;
+    setMessages([createWelcomeMessage()]);
+    setStatus("ready");
+    setSaveError(null);
+    setInput("");
+    focusComposer();
   };
 
-  const handleSend = () => {
-    if (!inputValue.trim()) return;
-
-    const userMessage: Message = {
-      id: Date.now().toString(),
-      role: "user",
-      content: inputValue,
-      timestamp: new Date(),
-    };
-
-    setMessages(prev => [...prev, userMessage]);
-    setInputValue("");
-    setIsTyping(true);
-
-    // Simulate typing delay
-    setTimeout(() => {
-      const response = findBestResponse(inputValue);
-      const assistantMessage: Message = {
-        id: (Date.now() + 1).toString(),
-        role: "assistant",
-        content: response,
-        timestamp: new Date(),
-      };
-      setMessages(prev => [...prev, assistantMessage]);
-      setIsTyping(false);
-    }, 800 + Math.random() * 500);
-  };
-
-  const handleQuickQuestion = (question: string) => {
-    setInputValue(question);
-    setTimeout(() => handleSend(), 100);
+  const confirmBooking = async (part: CareBookingPart) => {
+    if (confirmingId) return;
+    setConfirmingId(part.proposal.booking_id);
+    try {
+      const result = await confirmCareBooking(part.proposal.token);
+      setMessages((current) => {
+        const updated = current.map((message) => ({
+          ...message,
+          parts: message.parts.map((item): CarePart => item.type === "booking" && item.proposal.booking_id === part.proposal.booking_id
+            ? { ...item, status: "confirmed", reference: result.reference, error: undefined }
+            : item),
+        }));
+        return [...updated, createCareMessage("assistant", [{
+          type: "text",
+          text: `Your appointment request for **${part.proposal.service_name}** on **${part.proposal.date} at ${part.proposal.time}** has been received. Reference: \`${result.reference}\`. It is **pending staff confirmation**.`,
+        }])];
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "The request could not be confirmed. Please call the clinic.";
+      setMessages((current) => current.map((item) => ({
+        ...item,
+        parts: item.parts.map((entry): CarePart => entry.type === "booking" && entry.proposal.booking_id === part.proposal.booking_id
+          ? { ...entry, status: "error", error: message }
+          : entry),
+      })));
+    } finally {
+      setConfirmingId(null);
+      focusComposer();
+    }
   };
 
   return (
     <>
-      {/* Chat Button */}
-      <button
-        onClick={() => setIsOpen(true)}
-        className={`fixed bottom-6 right-6 z-50 w-14 h-14 rounded-full bg-primary text-primary-foreground shadow-lg hover:shadow-xl transition-all duration-300 flex items-center justify-center ${isOpen ? "scale-0" : "scale-100"}`}
-        aria-label="Open chat"
-      >
-        <MessageCircle className="w-6 h-6" />
-      </button>
+      {!isOpen && (
+        <button
+          onClick={() => setIsOpen(true)}
+          className="fixed bottom-4 right-4 z-50 flex h-14 items-center gap-2 rounded-full bg-primary px-5 text-primary-foreground shadow-lg transition-all duration-300 hover:-translate-y-0.5 hover:bg-primary-dark hover:shadow-xl sm:bottom-6 sm:right-6"
+          aria-label="Open Muhazi Care chat"
+        >
+          <MessageCircle className="size-6" />
+          <span className="text-sm font-semibold">Muhazi Care</span>
+        </button>
+      )}
 
-      {/* Chat Window */}
-      <div
-        className={`fixed bottom-6 right-6 z-50 w-[380px] max-w-[calc(100vw-3rem)] bg-card border border-border rounded-2xl shadow-2xl transition-all duration-300 overflow-hidden ${
-          isOpen ? "scale-100 opacity-100" : "scale-95 opacity-0 pointer-events-none"
-        }`}
-      >
-        {/* Header */}
-        <div className="bg-primary text-primary-foreground p-4 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-primary-foreground/20 flex items-center justify-center">
-              <Bot className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="font-semibold">MDC Assistant</h3>
-              <p className="text-xs opacity-80">We typically reply instantly</p>
-            </div>
-          </div>
-          <button onClick={() => setIsOpen(false)} className="hover:bg-primary-foreground/20 p-2 rounded-full">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Messages */}
-        <ScrollArea className="h-[350px] p-4" ref={scrollAreaRef}>
-          <div className="space-y-4">
-            {messages.map(message => (
-              <div
-                key={message.id}
-                className={`flex gap-2 ${message.role === "user" ? "flex-row-reverse" : ""}`}
-              >
-                <div
-                  className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
-                    message.role === "user" ? "bg-primary text-primary-foreground" : "bg-muted"
-                  }`}
-                >
-                  {message.role === "user" ? <User className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
-                </div>
-                <div
-                  className={`max-w-[75%] p-3 rounded-2xl ${
-                    message.role === "user"
-                      ? "bg-primary text-primary-foreground rounded-br-md"
-                      : "bg-muted rounded-bl-md"
-                  }`}
-                >
-                  <p className="text-sm whitespace-pre-line">{message.content}</p>
-                </div>
+      {isOpen && (
+        <section
+          role="dialog"
+          aria-label="Muhazi Care AI assistant"
+          className="fixed bottom-3 right-3 z-50 flex h-[min(720px,calc(100dvh-1.5rem))] w-[min(430px,calc(100vw-1.5rem))] animate-scale-in flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl sm:bottom-6 sm:right-6 sm:h-[min(720px,calc(100dvh-3rem))]"
+        >
+          <header className="flex items-center justify-between gap-2 bg-primary p-4 text-primary-foreground">
+            <div className="flex min-w-0 items-center gap-3">
+              <img src="/mdc-logo.jpg" alt="" className="size-10 shrink-0 rounded-full border border-primary-foreground/30 object-cover" />
+              <div className="min-w-0">
+                <h2 className="truncate text-base font-semibold">Muhazi Care</h2>
+                <p className="text-xs text-primary-foreground/80">AI assistant · Online anytime</p>
               </div>
-            ))}
-            {isTyping && (
-              <div className="flex gap-2">
-                <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center">
-                  <Bot className="w-4 h-4" />
-                </div>
-                <div className="bg-muted p-3 rounded-2xl rounded-bl-md">
-                  <div className="flex gap-1">
-                    <span className="w-2 h-2 bg-foreground/40 rounded-full animate-bounce" style={{ animationDelay: "0ms" }} />
-                    <span className="w-2 h-2 bg-foreground/40 rounded-full animate-bounce" style={{ animationDelay: "150ms" }} />
-                    <span className="w-2 h-2 bg-foreground/40 rounded-full animate-bounce" style={{ animationDelay: "300ms" }} />
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        </ScrollArea>
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <Button type="button" variant="ghost" size="icon-sm" onClick={clearConversation} disabled={isBusy} className="text-primary-foreground hover:bg-primary-foreground/15 hover:text-primary-foreground" aria-label="Clear conversation" title="Clear conversation">
+                <RotateCcw />
+              </Button>
+              <Button type="button" variant="ghost" size="icon-sm" onClick={() => setIsOpen(false)} className="text-primary-foreground hover:bg-primary-foreground/15 hover:text-primary-foreground" aria-label="Close chat">
+                <X />
+              </Button>
+            </div>
+          </header>
 
-        {/* Quick Questions */}
-        {messages.length <= 2 && (
-          <div className="px-4 pb-2">
-            <p className="text-xs text-muted-foreground mb-2">Quick questions:</p>
-            <div className="flex flex-wrap gap-1">
-              {quickResponses.slice(0, 4).map((qr, idx) => (
-                <button
-                  key={idx}
-                  onClick={() => handleQuickQuestion(qr.question)}
-                  className="text-xs bg-muted hover:bg-muted/80 px-2 py-1 rounded-full transition-colors"
-                >
-                  {qr.question}
+          <div className="flex items-center gap-1.5 border-b border-border bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
+            <LockKeyhole className="size-3.5 shrink-0" />
+            {user ? <span>One conversation, saved privately to your account.</span> : <span>This chat is session-only. <Link to="/patient-portal" className="font-medium text-primary underline underline-offset-2">Sign in to save it.</Link></span>}
+          </div>
+
+          <Conversation className="min-h-0 flex-1">
+            <ConversationContent className="gap-5 p-4">
+              {messages.map((message) => (
+                <Message key={message.id} from={message.role}>
+                  <MessageContent className={message.role === "user" ? "group-[.is-user]:bg-primary group-[.is-user]:text-primary-foreground" : "w-full max-w-full"}>
+                    {message.parts.map((part, index) => {
+                      if (part.type === "text") {
+                        return message.role === "assistant"
+                          ? <MessageResponse key={`${message.id}-${index}`} isAnimating={status === "streaming" && message.id === activeAssistantId}>{part.text}</MessageResponse>
+                          : <p key={`${message.id}-${index}`} className="whitespace-pre-wrap break-words">{part.text}</p>;
+                      }
+                      if (part.type === "tool") return <CareToolCard key={part.toolCallId} part={part} />;
+                      return <BookingConfirmation key={part.proposal.booking_id} part={part} confirming={confirmingId === part.proposal.booking_id} onConfirm={confirmBooking} />;
+                    })}
+                    {message.id === activeAssistantId && message.parts.length === 0 && <Shimmer className="text-sm">Thinking…</Shimmer>}
+                  </MessageContent>
+                </Message>
+              ))}
+            </ConversationContent>
+            <ConversationScrollButton aria-label="Scroll to latest message" />
+          </Conversation>
+
+          {messages.length === 1 && !isBusy && (
+            <div className="flex gap-2 overflow-x-auto px-4 pb-3" aria-label="Suggested questions">
+              {quickQuestions.map((question) => (
+                <button key={question} type="button" onClick={() => void sendMessage(question)} disabled={!historyReady} className="shrink-0 rounded-full border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary disabled:opacity-50">
+                  {question}
                 </button>
               ))}
             </div>
-          </div>
-        )}
+          )}
 
-        {/* Input */}
-        <div className="p-4 border-t border-border">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleSend();
-            }}
-            className="flex gap-2"
-          >
-            <Input
-              ref={inputRef}
-              value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
-              placeholder="Type your message..."
-              className="flex-1"
-            />
-            <Button type="submit" size="icon" disabled={!inputValue.trim()}>
-              <Send className="w-4 h-4" />
-            </Button>
-          </form>
-        </div>
-      </div>
+          {saveError && <p role="status" className="bg-secondary-light px-4 py-2 text-xs text-secondary-foreground">{saveError}</p>}
+
+          <div className="border-t border-border p-3">
+            <PromptInput onSubmit={({ text }) => { void sendMessage(text); }}>
+              <PromptInputTextarea
+                ref={textareaRef}
+                value={input}
+                onChange={(event) => setInput(event.target.value)}
+                placeholder={historyReady ? "Ask about care or appointment times…" : "Loading your conversation…"}
+                disabled={!historyReady || isBusy}
+                maxLength={4000}
+                aria-label="Message Muhazi Care"
+                className="max-h-32 min-h-14 text-sm"
+              />
+              <PromptInputFooter className="justify-end px-2 pb-2">
+                <PromptInputSubmit
+                  status={status}
+                  onStop={stopResponse}
+                  disabled={isBusy ? false : !input.trim() || !historyReady}
+                  className="size-9 rounded-full"
+                />
+              </PromptInputFooter>
+            </PromptInput>
+            <p className="mt-2 text-center text-[11px] leading-relaxed text-muted-foreground">AI can make mistakes and is not a dentist. For breathing or swallowing difficulty, seek hospital emergency care now.</p>
+          </div>
+        </section>
+      )}
     </>
   );
-};
-
-export default AIChatWidget;
+}

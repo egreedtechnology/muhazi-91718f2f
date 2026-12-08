@@ -98,9 +98,10 @@ No prices, payment, insurance guarantees, financial or billing advice. No access
             history.push({ role: 'assistant', content: content || null, tool_calls: requested });
             for (const call of requested) {
               let output: unknown;
+              let args: unknown;
               send({ type: 'tool', id: call.id, name: call.function.name, state: 'running' });
               try {
-                const args = JSON.parse(call.function.arguments || '{}');
+                args = JSON.parse(call.function.arguments || '{}');
                 if (call.function.name === 'list_services') output = await services();
                 else if (call.function.name === 'check_availability') output = await availability(args);
                 else if (call.function.name === 'prepare_booking') {
@@ -111,10 +112,10 @@ No prices, payment, insurance guarantees, financial or billing advice. No access
                   send({ type: 'proposal', proposal: { ...proposal, token: await signProposal(proposal, secret) } });
                   output = { prepared: true, saved: false, message: 'The patient must use the confirmation button. Staff confirmation is still required afterwards.' };
                 } else throw new Error('Unsupported action.');
-                send({ type: 'tool', id: call.id, name: call.function.name, state: 'complete', output });
+                send({ type: 'tool', id: call.id, name: call.function.name, state: 'complete', input: args, output });
               } catch (e) {
                 output = { error: e instanceof z.ZodError ? 'Please check the requested service, date and booking details.' : e instanceof Error && e.message.startsWith('That time') ? e.message : 'The action could not be completed. Please try again or call the clinic.' };
-                send({ type: 'tool', id: call.id, name: call.function.name, state: 'error', output });
+                send({ type: 'tool', id: call.id, name: call.function.name, state: 'error', input: args, output });
               }
               history.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(output) });
             }
