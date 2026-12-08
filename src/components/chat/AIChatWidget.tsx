@@ -27,6 +27,7 @@ import {
   createWelcomeMessage,
   streamCareChat,
   toCareHistory,
+  type BookingProposal,
   type CareBookingPart,
   type CareMessage,
   type CarePart,
@@ -172,7 +173,7 @@ export default function AIChatWidget() {
         } else if (event.type === "proposal") {
           updateAssistant(assistant.id, (parts) => parts.some((part) => part.type === "booking" && part.proposal.booking_id === event.proposal.booking_id)
             ? parts
-            : [...parts, { type: "booking", proposal: event.proposal, status: "pending" }]);
+            : [...parts, { type: "booking", proposal: event.proposal as BookingProposal, status: "pending" }]);
         }
       });
       setStatus("ready");
