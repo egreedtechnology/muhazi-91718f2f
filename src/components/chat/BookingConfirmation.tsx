@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { CalendarCheck, CheckCircle2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { CareBookingPart } from "@/lib/patientCare";
@@ -14,7 +15,12 @@ interface BookingConfirmationProps {
 
 export function BookingConfirmation({ part, confirming, onConfirm }: BookingConfirmationProps) {
   const { proposal } = part;
-  const expired = part.status === "pending" && proposal.expires <= Date.now();
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.max(0, proposal.expires - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [proposal.expires]);
+  const expired = part.status !== "confirmed" && proposal.expires <= now;
 
   return (
     <section className="my-3 w-full rounded-xl border border-border bg-card p-4 shadow-sm" aria-label="Appointment request summary">

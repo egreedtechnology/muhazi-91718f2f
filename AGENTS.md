@@ -7,3 +7,7 @@
 - Local dental care has one canonical public page linked from the footer and sitemap; related editorial articles stay in blog_posts so staff can maintain them in the existing Blog module.
 - Public patient care uses the owner's NVIDIA key only server-side; model tools read public clinic facts and availability, and prepare signed proposals, never write appointments directly — prevents autonomous clinical writes.
 - Patient-care booking confirmation verifies an expiring server signature and uses an idempotent private RPC; the appointment overlap trigger protects public and staff writes — prevents duplicate and concurrent overlapping bookings.
+- Muhazi Care stores one conversation per authenticated user in patient_care_conversations; never replace history after a failed load, and abort chat streams on account changes to protect private context.
+- AI Elements textarea wrappers forward refs through React.forwardRef for React 18 compatibility so the care composer can retain keyboard focus.
+- Frontend behavior tests use Vitest with jsdom and the existing React SWC plugin; keep appointment confirmation safety tests beside the chat cards and run with capped workers.
+- Patient-care reloads public service identities into each server-side prompt because browser history excludes tool messages; availability is still checked live before every signed booking proposal.

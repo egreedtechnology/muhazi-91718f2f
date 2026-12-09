@@ -60,11 +60,15 @@ export default function AIChatWidget() {
   const [status, setStatus] = useState<CareStatus>("ready");
   const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [historyCanSave, setHistoryCanSave] = useState(false);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [activeAssistantId, setActiveAssistantId] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const busyRef = useRef(false);
+  const identityRef = useRef(user?.id);
+  identityRef.current = user?.id;
+  const userId = user?.id;
   const isBusy = status === "submitted" || status === "streaming";
   const historyReady = !authLoading && loadedUserId === (user?.id ?? "anonymous");
 
@@ -79,12 +83,19 @@ export default function AIChatWidget() {
   useEffect(() => {
     if (authLoading) return;
     let active = true;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    busyRef.current = false;
     setLoadedUserId(null);
+    setHistoryCanSave(false);
     setSaveError(null);
     setMessages([createWelcomeMessage()]);
     setStatus("ready");
+    setActiveAssistantId(null);
+    setConfirmingId(null);
+    setInput("");
 
-    if (!user) {
+    if (!userId) {
       setLoadedUserId("anonymous");
       return () => { active = false; };
     }
@@ -92,31 +103,33 @@ export default function AIChatWidget() {
     supabase
       .from("patient_care_conversations")
       .select("messages")
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .maybeSingle()
       .then(({ data, error }) => {
         if (!active) return;
         if (error) {
           console.error("Could not load private care conversation", error);
-          setSaveError("Your saved conversation could not be loaded. New messages can still be sent.");
+          setSaveError("Your saved conversation could not be loaded. This session will not replace it. Reload to try again.");
         } else if (data) {
           const saved = careConversationSchema.safeParse(data.messages);
-          if (saved.success && saved.data.length) setMessages(saved.data as unknown as CareMessage[]);
-          else if (!saved.success) setSaveError("Your saved conversation was unreadable, so a fresh conversation was opened.");
-        }
-        setLoadedUserId(user.id);
+          if (saved.success) {
+            if (saved.data.length) setMessages(saved.data as unknown as CareMessage[]);
+            setHistoryCanSave(true);
+          } else setSaveError("Your saved conversation could not be read. This session will not replace it. Contact the clinic for help.");
+        } else setHistoryCanSave(true);
+        setLoadedUserId(userId);
       });
 
-    return () => { active = false; };
-  }, [authLoading, user]);
+    return () => { active = false; abortRef.current?.abort(); };
+  }, [authLoading, userId]);
 
   useEffect(() => {
-    if (!user || loadedUserId !== user.id || isBusy) return;
+    if (!userId || loadedUserId !== userId || !historyCanSave || isBusy) return;
     let active = true;
     const timer = window.setTimeout(async () => {
       const recentMessages = messages.slice(-100);
       const { error } = await supabase.from("patient_care_conversations").upsert({
-        user_id: user.id,
+        user_id: userId,
         messages: recentMessages as unknown as Json,
       }, { onConflict: "user_id" });
       if (!active) return;
@@ -126,7 +139,7 @@ export default function AIChatWidget() {
       } else setSaveError(null);
     }, 350);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [messages, user, loadedUserId, isBusy]);
+  }, [messages, userId, loadedUserId, historyCanSave, isBusy]);
 
   const updateAssistant = useCallback((id: string, update: (parts: CarePart[]) => CarePart[]) => {
     setMessages((current) => current.map((message) => message.id === id ? { ...message, parts: update(message.parts) } : message));
@@ -137,7 +150,6 @@ export default function AIChatWidget() {
     if (!text || busyRef.current || !historyReady) return;
     busyRef.current = true;
     setInput("");
-    setSaveError(null);
     const userMessage = createCareMessage("user", [{ type: "text", text }]);
     const assistant = createCareMessage("assistant");
     const history = toCareHistory([...messages, userMessage]);
@@ -187,10 +199,12 @@ export default function AIChatWidget() {
         setStatus("error");
       }
     } finally {
-      busyRef.current = false;
-      abortRef.current = null;
-      setActiveAssistantId(null);
-      focusComposer();
+      if (abortRef.current === controller) {
+        busyRef.current = false;
+        abortRef.current = null;
+        setActiveAssistantId(null);
+        focusComposer();
+      }
     }
   }, [focusComposer, historyReady, messages, updateAssistant]);
 
@@ -204,16 +218,17 @@ export default function AIChatWidget() {
     if (!window.confirm("Clear this care conversation? This cannot be undone.")) return;
     setMessages([createWelcomeMessage()]);
     setStatus("ready");
-    setSaveError(null);
     setInput("");
     focusComposer();
   };
 
   const confirmBooking = async (part: CareBookingPart) => {
     if (confirmingId) return;
+    const confirmingUser = identityRef.current;
     setConfirmingId(part.proposal.booking_id);
     try {
       const result = await confirmCareBooking(part.proposal.token);
+      if (identityRef.current !== confirmingUser) return;
       setMessages((current) => {
         const updated = current.map((message) => ({
           ...message,
@@ -227,6 +242,7 @@ export default function AIChatWidget() {
         }])];
       });
     } catch (error) {
+      if (identityRef.current !== confirmingUser) return;
       const message = error instanceof Error ? error.message : "The request could not be confirmed. Please call the clinic.";
       setMessages((current) => current.map((item) => ({
         ...item,
@@ -235,8 +251,10 @@ export default function AIChatWidget() {
           : entry),
       })));
     } finally {
-      setConfirmingId(null);
-      focusComposer();
+      if (identityRef.current === confirmingUser) {
+        setConfirmingId(null);
+        focusComposer();
+      }
     }
   };
 
@@ -323,7 +341,7 @@ export default function AIChatWidget() {
                 value={input}
                 onChange={(event) => setInput(event.target.value)}
                 placeholder={historyReady ? "Ask about care or appointment times…" : "Loading your conversation…"}
-                disabled={!historyReady || isBusy}
+                disabled={!historyReady}
                 maxLength={4000}
                 aria-label="Message Muhazi Care"
                 className="max-h-32 min-h-14 text-sm"
