@@ -62,6 +62,7 @@ function mount() {
   return render(<MemoryRouter><AIChatWidget /></MemoryRouter>);
 }
 async function settle() {
+  await act(async () => { await Promise.resolve(); });
   await act(async () => { await vi.advanceTimersByTimeAsync(500); });
 }
 
@@ -71,7 +72,7 @@ describe("One private care conversation", () => {
     await settle();
     fireEvent.click(screen.getByRole("button", { name: "Open Muhazi Care chat" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Message Muhazi Care" }), { target: { value: "Save this conversation" } });
-    fireEvent.click(screen.getByRole("button", { name: "Submit", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: /^Submit$/ }));
     await settle();
     expect(mocks.upsert).toHaveBeenLastCalledWith(expect.objectContaining({
       user_id: "patient-a",
@@ -100,7 +101,7 @@ describe("One private care conversation", () => {
     await settle();
     fireEvent.click(screen.getByRole("button", { name: "Open Muhazi Care chat" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Message Muhazi Care" }), { target: { value: "Private patient question" } });
-    fireEvent.click(screen.getByRole("button", { name: "Submit", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: /^Submit$/ }));
     await settle();
     mocks.upsert.mockClear();
     mocks.user = null;
@@ -108,7 +109,7 @@ describe("One private care conversation", () => {
     await settle();
     expect(screen.queryByText("Private patient question")).not.toBeInTheDocument();
     fireEvent.change(screen.getByRole("textbox", { name: "Message Muhazi Care" }), { target: { value: "Anonymous question" } });
-    fireEvent.click(screen.getByRole("button", { name: "Submit", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: /^Submit$/ }));
     await settle();
     expect(screen.getByText("Anonymous question")).toBeVisible();
     expect(mocks.upsert).not.toHaveBeenCalled();
