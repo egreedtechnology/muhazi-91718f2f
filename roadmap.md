@@ -1,3 +1,8 @@
+# Official staff roster
+- [x] Match ten staff names to the official image; retain existing clinical record links and deactivate departed staff.
+- [x] Leave ambiguous contacts and unconfirmed new staff roles/schedules blank, without sending invitations.
+- [ ] Align and verify the public team and booking names.
+
 # Social Hub
 - [x] Implement signed Facebook/Instagram delivery and secure inbox actions.
 - [x] Replace inbox placeholder and upgrade social activity.

@@ -11,3 +11,4 @@
 - AI Elements textarea wrappers forward refs through React.forwardRef for React 18 compatibility so the care composer can retain keyboard focus.
 - Frontend behavior tests use Vitest with jsdom and the existing React SWC plugin; keep appointment confirmation safety tests beside the chat cards and run with capped workers.
 - Patient-care reloads public service identities into each server-side prompt because browser history excludes tool messages; availability is still checked live before every signed booking proposal.
+- Public team cards read public_staff, never staff or contact fields, so the active roster stays current without exposing private contact details.

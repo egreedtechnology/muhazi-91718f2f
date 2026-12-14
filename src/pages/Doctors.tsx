@@ -1,57 +1,35 @@
 import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { 
   Award,
-  GraduationCap,
   Calendar,
   ArrowRight
 } from "lucide-react";
 import PublicLayout from "@/components/layout/PublicLayout";
 import SEOHead from "@/components/seo/SEOHead";
 
-const doctors = [
-  {
-    name: "Dr. Evode habineza",
-    title: "Lead Dentist & Clinic Director",
-    specialization: "General & Cosmetic Dentistry",
-    experience: "12+ years experience",
-    education: "University of Rwanda, School of Dentistry",
-    bio: "Dr. Evode is the Chief Executive Officer of Muhazi Dental Clinic, where he leads the clinic’s strategic vision, operations, and growth. With a strong commitment to excellence in healthcare delivery, he ensures that the clinic maintains the highest standards of professionalism, innovation, and patient-centered care. Under his leadership, Muhazi Dental Clinic continues to grow as a trusted dental care provider in Rwamagana and beyond.",
-    avatar: "Ev",
-  },
-  {
-
-  name: "Jeanette Uwamariya",
-  title: "Dental Assistant",
-  specialization: "Endodontics & Root Canal Support",
-  experience: "8+ years of professional experience",
-  education: "University of Rwanda – School of Dentistry",
-  bio: "Jeanette Uwamariya is a skilled Dental Assistant with extensive experience in endodontic and root canal procedures. She plays a vital role in supporting clinical operations and ensuring patient comfort throughout treatment. Known for her professionalism, precision, and compassionate approach, Jeanette helps create a calm and reassuring environment for patients while maintaining high standards of clinical care.",
-  avatar: "Je",
-
-
-  },
-  {
-    
-  name: "Dr. Samuel Niyonkuru",
-  title: "BDS",
-  specialization: "Oral Surgery & Dental Implants",
-  experience: "6+ years of clinical experience",
-  education: "University of Rwanda – School of Dentistry",
-  bio: "Dr. Samuel Niyonkuru is a qualified dental surgeon with specialized expertise in oral surgery and dental implant procedures. He is dedicated to delivering safe, precise, and pain-free treatments while achieving excellent clinical outcomes. Known for his professionalism and patient-focused care, Dr. Samuel is committed to restoring oral function and confidence through advanced surgical dentistry.",
- avatar: "Sa",
-  },
-];
-
 const Doctors = () => {
+  const { data: doctors = [], isLoading, error, refetch } = useQuery({
+    queryKey: ["public-staff"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("public_staff")
+        .select("id, full_name, specialization, bio, avatar_url")
+        .order("full_name");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
   return (
     <PublicLayout>
       <SEOHead 
-        title="Our Dentists | Muhazi Dental Clinic"
+        title="Our Team | Muhazi Dental Clinic"
         description="Meet our experienced dental professionals at Muhazi Dental Clinic in Rwamagana, Rwanda. Expert care from qualified dentists."
         canonical="/doctors"
-        keywords="dentist Rwamagana, dental experts Rwanda, Dr. Evode habineza, dental team, Muhazi Dental"
+        keywords="dentist Rwamagana, dental experts Rwanda, Habineza Evode, dental team, Muhazi Dental"
       />
       {/* Hero Section */}
       <section className="section-padding bg-gradient-to-b from-muted to-background">
@@ -59,7 +37,7 @@ const Doctors = () => {
           <div className="max-w-3xl mx-auto text-center">
             <span className="text-primary font-semibold text-sm uppercase tracking-wider">Our Team</span>
             <h1 className="text-4xl sm:text-5xl font-heading font-bold mt-2 mb-6">
-              Meet Our Dental Experts
+              Meet Our Clinic Team
             </h1>
             <p className="text-lg text-muted-foreground">
               Our team of experienced dental professionals is dedicated to providing 
@@ -72,44 +50,45 @@ const Doctors = () => {
       {/* Doctors Grid */}
       <section className="section-padding bg-background">
         <div className="container-custom">
+          {isLoading && <p role="status" className="text-center text-muted-foreground">Loading our team…</p>}
+          {error && (
+            <div role="alert" className="text-center space-y-4">
+              <p>We couldn't load our team. Please try again.</p>
+              <Button variant="outline" onClick={() => refetch()}>Try again</Button>
+            </div>
+          )}
+          {!isLoading && !error && doctors.length === 0 && (
+            <p className="text-center text-muted-foreground">Please contact the clinic for team information.</p>
+          )}
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {doctors.map((doctor, index) => (
+            {doctors.map((doctor) => (
               <Card 
-                key={index} 
+                key={doctor.id} 
                 variant="elevated"
                 className="overflow-hidden group"
               >
                 <div className="aspect-[4/3] bg-gradient-to-br from-primary-light to-muted flex items-center justify-center">
                   <div className="w-32 h-32 rounded-full hero-gradient flex items-center justify-center text-5xl font-heading font-bold text-primary-foreground shadow-glow">
-                    {doctor.avatar}
+                    {doctor.full_name?.split(" ").map((part) => part[0]).join("").slice(0, 2)}
                   </div>
                 </div>
                 <CardContent className="p-6 space-y-4">
                   <div>
-                    <h2 className="font-heading font-bold text-xl">{doctor.name}</h2>
-                    <p className="text-primary font-medium">{doctor.title}</p>
+                    <h2 className="font-heading font-bold text-xl">{doctor.full_name}</h2>
                   </div>
                   
-                  <div className="space-y-2 text-sm">
+                  {doctor.specialization && <div className="space-y-2 text-sm">
                     <div className="flex items-center gap-2">
                       <Award className="w-4 h-4 text-primary shrink-0" />
                       <span>{doctor.specialization}</span>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Calendar className="w-4 h-4 text-primary shrink-0" />
-                      <span>{doctor.experience}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <GraduationCap className="w-4 h-4 text-primary shrink-0" />
-                      <span>{doctor.education}</span>
-                    </div>
-                  </div>
+                  </div>}
 
-                  <p className="text-muted-foreground text-sm">{doctor.bio}</p>
+                  {doctor.bio && <p className="text-muted-foreground text-sm">{doctor.bio}</p>}
 
                   <Button variant="outline" className="w-full" asChild>
                     <Link to="/book">
-                      Book with {doctor.name.split(" ")[1]}
+                      Book an appointment
                       <ArrowRight className="w-4 h-4" />
                     </Link>
                   </Button>

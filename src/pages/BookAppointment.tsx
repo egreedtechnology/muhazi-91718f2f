@@ -32,9 +32,9 @@ const services = [
 ];
 
 const doctors = [
-  { id: "Evode", name: "Dr. Evode habineza", specialty: "Lead Dentist & Clinic Director" },
-  { id: "Jeanette", name: "Jeanette Uwamariya", specialty: "Dental Assistant" },
-  { id: "Samuel", name: "Dr. Samuel Niyonkuru", specialty: "BDS" },
+  { id: "Evode", name: "Habineza Evode", specialty: "Lead Dentist & Clinic Director" },
+  { id: "Alphonse", name: "Munyembazazi Alphonse", specialty: "BDS - Dental Surgeon" },
+  { id: "Samuel", name: "Niyonkuru Samuel", specialty: "BDS" },
 ];
 
 const timeSlots = [
